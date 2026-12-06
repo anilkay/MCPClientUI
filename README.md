@@ -41,6 +41,34 @@ dotnet run --project src/McpClientUI.Avalonia         # cross-platform app (macO
 
 Shortcuts: `Ctrl+Enter` (`⌘↩` on a Mac) run, `Enter` in a field run, `Esc` cancel, `Ctrl+F` / `⌘F` search, `F5` reload from the server.
 
+## Windows
+
+Download one of these from the [releases](https://github.com/anilkay/MCPClientUI/releases):
+
+- **`McpClientUI-<version>-win-x64.msi`** (recommended): double-click it to install **MCP Client** to
+  `Program Files\MCP Client` with a Start menu shortcut. A newer MSI upgrades it in place; uninstall it from
+  **Settings › Apps**. The installer isn't signed yet, so Windows shows "Windows protected your PC" the first time:
+  choose **More info › Run anyway**.
+- **`McpClientUI-<version>-win-x64.msix`**: the same app as an MSIX package (clean per-user install, listed in Start,
+  updates in place). It isn't signed, so it doesn't install with a double-click; in an **admin** PowerShell run
+  ```powershell
+  Add-AppxPackage -Path .\McpClientUI-<version>-win-x64.msix -AllowUnsigned
+  ```
+  This works on Windows 11 (and Windows Server 2025); it is not verified on Windows 10. Remove it from **Settings › Apps**
+  or with `Get-AppxPackage anilkay.McpClient | Remove-AppxPackage`. An MSIX app keeps its settings in its own copy of
+  `%AppData%`, so they aren't shared with an MSI-installed copy.
+- **`McpClientUI-<version>-win-x64.zip`**: just the self-contained `McpClientUI.exe`; unzip and run it, nothing to install.
+
+To build the packages yourself (Windows, .NET 11 SDK):
+
+```powershell
+dotnet build src/McpClientUI.Installer -c Release -p:Version=1.2.3     # -> src/McpClientUI.Installer/bin/x64/Release/McpClientUI-1.2.3-win-x64.msi
+./src/McpClientUI.Msix/build-msix.ps1 -PublishDir src/McpClientUI.Installer/obj/app/Release -Version 1.2.3 -Output McpClientUI-1.2.3-win-x64.msix
+```
+
+The MSI uses [WiX Toolset 6](https://wixtoolset.org/) from NuGet (nothing to install). `build-msix.ps1` needs
+`makeappx.exe` from the Windows SDK, or from the `Microsoft.Windows.SDK.BuildTools` NuGet package in your package cache.
+
 ## macOS
 
 Download `McpClientUI-<version>-osx-arm64.zip` (Apple Silicon) or `-osx-x64.zip` (Intel) from the
@@ -134,13 +162,16 @@ It pushes a `v0.1.0` tag; `.github/workflows/release.yml` then attaches to the
 [GitHub release](https://github.com/anilkay/MCPClientUI/releases):
 
 - `McpClientUI-<tag>-win-x64.zip`: the Windows app, a self-contained single-file `McpClientUI.exe` (no .NET install needed, ~47 MB).
+- `McpClientUI-<tag>-win-x64.msi` and `.msix`: the same exe as a Windows installer (`src/McpClientUI.Installer`, WiX 6)
+  and as an unsigned MSIX (`src/McpClientUI.Msix/build-msix.ps1`), ~47 MB each.
 - `McpClientUI-<tag>-osx-arm64.zip` and `-osx-x64.zip`: **MCP Client.app** for Apple Silicon and Intel Macs,
   packaged by `src/McpClientUI.Avalonia/macOS/package-app.sh`.
 - `McpClientUI-<tag>-amd64.deb`, `-x86_64.AppImage` and `-linux-x64.tar.gz`: the Linux app, packaged by
   `src/McpClientUI.Avalonia/linux/package-deb.sh` and `package-appimage.sh`.
 
-The build workflow also packages the Mac app, the AppImage and the .deb on every push and starts them on macOS
-and Linux runners; the `McpClientUI-osx-arm64-app` and `McpClientUI-linux` artifacts let you
+The build workflow also builds the MSI and the MSIX on every push and installs, starts and removes them on a
+Windows runner, and packages the Mac app, the AppImage and the .deb and starts them on macOS and Linux runners;
+the `McpClientUI-windows`, `McpClientUI-osx-arm64-app` and `McpClientUI-linux` artifacts let you
 try a build before releasing it.
 
 ## Build options

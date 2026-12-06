@@ -1,5 +1,9 @@
 # Push a tag such as v0.3.0 (release.ps1 does it) to publish a release with:
 #   McpClientUI-<tag>-win-x64.zip       the Windows app, a self-contained single-file exe
+#   McpClientUI-<tag>-win-x64.msi       the same exe as a Windows installer (Program Files, Start menu,
+#     uninstall from Settings › Apps), built by src/McpClientUI.Installer (WiX 6)
+#   McpClientUI-<tag>-win-x64.msix      the same exe as an unsigned MSIX (src/McpClientUI.Msix/build-msix.ps1);
+#     installs with Add-AppxPackage -AllowUnsigned in an admin PowerShell
 #   McpClientUI-<tag>-osx-arm64.zip     "MCP Client.app" for Apple Silicon Macs
 #   McpClientUI-<tag>-osx-x64.zip       "MCP Client.app" for Intel Macs
 #     (signed with a Developer ID and notarized when the MACOS_* / NOTARY_* secrets are set,
@@ -127,19 +131,27 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
-      - name: Publish the Windows app
-        run: >
-          dotnet publish src/McpClientUI/McpClientUI.csproj
-          -c Release -r win-x64 --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true
-          -p:DebugType=none
-          -o publish
-
-      - name: Zip
+      # MSI and MSIX versions are numbers only, so a tag like v1.2.0-beta.1 packages as 1.2.0.
+      - name: Publish and package the Windows app
         shell: pwsh
-        run: Compress-Archive publish/McpClientUI.exe "McpClientUI-${{ github.ref_name }}-win-x64.zip"
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $version = $tag.Substring(1)
+          $numeric = $version.Split('-')[0]
+          dotnet publish src/McpClientUI/McpClientUI.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true -p:DebugType=none `
+            -p:Version=$version -o publish/McpClientUI
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive publish/McpClientUI/McpClientUI.exe "McpClientUI-$tag-win-x64.zip"
+
+          dotnet build src/McpClientUI.Installer --configuration Release -p:Version=$numeric `
+            -p:AppPublishDir="$PWD/publish/McpClientUI"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "src/McpClientUI.Installer/bin/x64/Release/McpClientUI-$numeric-win-x64.msi" "McpClientUI-$tag-win-x64.msi"
+
+          ./src/McpClientUI.Msix/build-msix.ps1 -PublishDir publish/McpClientUI -Version $numeric `
+            -Output "McpClientUI-$tag-win-x64.msix"
 
       - uses: actions/download-artifact@v4
         with:
@@ -150,4 +162,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" (Get-ChildItem McpClientUI-*.zip, McpClientUI-*.tar.gz, McpClientUI-*.AppImage, McpClientUI-*.deb).FullName --title "${{ github.ref_name }}" --generate-notes
+          gh release create "${{ github.ref_name }}" (Get-ChildItem McpClientUI-*.zip, McpClientUI-*.msi, McpClientUI-*.msix, McpClientUI-*.tar.gz, McpClientUI-*.AppImage, McpClientUI-*.deb).FullName --title "${{ github.ref_name }}" --generate-notes
