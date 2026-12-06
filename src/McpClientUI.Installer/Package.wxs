@@ -1,0 +1,50 @@
+<!--
+  MCP Client MSI: per-machine install to Program Files\MCP Client, a Start menu shortcut,
+  and an entry in Settings › Apps for uninstalling.
+  UpgradeCode must never change: it is how a newer MSI finds and replaces the installed version.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="MCP Client"
+           Manufacturer="anilkay"
+           Version="$(ProductVersion)"
+           UpgradeCode="D8A7CC9B-4AFE-4F3C-9BA1-2B5F3718EEAD"
+           Scope="perMachine"
+           Language="1033">
+
+    <!-- A newer version removes the old one first; an older MSI over a newer install stops with this message. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of MCP Client is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Icon and links in Settings › Apps / Programs and Features. -->
+    <Icon Id="app.ico" SourceFile="$(AppIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="app.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/anilkay/MCPClientUI" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/anilkay/MCPClientUI/issues" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="MCP Client" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="MCP Client">
+      <ComponentGroupRef Id="AppFiles" />
+    </Feature>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <!-- The exe with the Start menu shortcut. Name= is required: without it the installed file is
+           literally called "!(bindpath.app)McpClientUI.exe". -->
+      <Component>
+        <File Id="AppExe" Name="McpClientUI.exe" Source="!(bindpath.app)McpClientUI.exe" KeyPath="yes">
+          <Shortcut Id="AppShortcut"
+                    Directory="ProgramMenuFolder"
+                    Name="MCP Client"
+                    Description="Try out MCP servers over Streamable HTTP or stdio"
+                    WorkingDirectory="INSTALLFOLDER"
+                    Icon="app.ico"
+                    Advertise="yes" />
+        </File>
+      </Component>
+      <!-- No <Files> harvest: the app is published as one self-contained exe (the wixproj checks that). -->
+    </ComponentGroup>
+  </Package>
+</Wix>

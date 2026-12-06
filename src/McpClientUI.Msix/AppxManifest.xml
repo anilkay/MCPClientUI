@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX manifest for MCP Client; build-msix.ps1 fills in $VERSION$ and packs it with makeappx.
+  The Publisher carries Microsoft's "unsigned package" OID, so the package installs without a
+  signature via Add-AppxPackage -AllowUnsigned. A signed package needs a Publisher equal to the
+  certificate's subject instead (and is then a different package family, not an upgrade).
+-->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+
+  <Identity Name="anilkay.McpClient"
+            Publisher="CN=anilkay, OID.2.25.311729368913984317654407730594956997722=1"
+            Version="$VERSION$"
+            ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>MCP Client</DisplayName>
+    <PublisherDisplayName>anilkay</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="McpClientUI.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="MCP Client"
+                          Description="Try out MCP servers over Streamable HTTP or stdio"
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png"
+                          Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- Full trust only: the app needs no device capabilities (no microphone, camera, ...). -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -1,5 +1,5 @@
 # Builds on every push and pull request so a broken main is caught before a release:
-# the whole solution on Windows; on macOS the Avalonia app packaged as "MCP Client.app" and
+# the whole solution on Windows, plus the MSI and MSIX installed, started and removed again; on macOS the Avalonia app packaged as "MCP Client.app" and
 # opened the way a double click does; on Linux the AppImage and the .deb, run on a virtual display.
 name: Build
 
@@ -20,6 +20,51 @@ jobs:
 
       - name: Build
         run: dotnet build McpClientUI.slnx -c Release -warnaserror
+
+      # The MSI publishes the single-file exe itself; install it, start it from the Start menu
+      # shortcut, check that it is still running 10 s later, then uninstall it.
+      - name: Build the MSI, install it, run it and uninstall it
+        shell: pwsh
+        run: |
+          dotnet build src/McpClientUI.Installer -c Release -p:Version=0.0.1 -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item src/McpClientUI.Installer/bin/x64/Release/McpClientUI-0.0.1-win-x64.msi McpClientUI-win-x64.msi
+          $p = Start-Process msiexec -ArgumentList '/i', "$PWD\McpClientUI-win-x64.msi", '/qn', '/l*v', "$env:RUNNER_TEMP\install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install.log" -Tail 50; throw "msiexec /i exited with $($p.ExitCode)" }
+          $lnk = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\MCP Client.lnk"
+          if (-not (Test-Path $lnk)) { throw 'Start menu shortcut missing' }
+          Start-Process explorer.exe $lnk
+          Start-Sleep 10
+          $app = Get-Process McpClientUI -ErrorAction SilentlyContinue
+          if (-not $app) { throw 'McpClientUI is not running 10 s after starting it' }
+          $app | Stop-Process -Force
+          $entry = Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq 'MCP Client'
+          $p = Start-Process msiexec -ArgumentList '/x', $entry.PSChildName, '/qn' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "msiexec /x exited with $($p.ExitCode)" }
+          if (Test-Path 'C:\Program Files\MCP Client') { throw 'Install folder left behind after uninstall' }
+
+      # Packs the same exe as an MSIX (catches manifest errors), installs it unsigned, starts it and removes it.
+      - name: Pack the MSIX, install it, run it and remove it
+        shell: pwsh
+        run: |
+          ./src/McpClientUI.Msix/build-msix.ps1 -PublishDir src/McpClientUI.Installer/obj/app/Release -Version 0.0.1 -Output McpClientUI-win-x64.msix
+          Add-AppxPackage -Path McpClientUI-win-x64.msix -AllowUnsigned
+          $pkg = Get-AppxPackage anilkay.McpClient
+          if (-not $pkg) { throw 'MSIX not installed' }
+          Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
+          Start-Sleep 10
+          $app = Get-Process McpClientUI -ErrorAction SilentlyContinue
+          if (-not $app) { throw 'McpClientUI is not running 10 s after starting it' }
+          $app | Stop-Process -Force
+          $pkg | Remove-AppxPackage
+
+      # The MSI and the MSIX, to try on Windows before a release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: McpClientUI-windows
+          path: |
+            McpClientUI-win-x64.msi
+            McpClientUI-win-x64.msix
 
   macos:
     runs-on: macos-latest
